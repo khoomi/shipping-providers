@@ -35,126 +35,118 @@ rates, err := sb.GetRates(ctx, shipbubble.RatesInput{
 })
 ```
 
-## Using in Khoomi (core-api)
+## Using in Khoomi
 
-Khoomi pins this module in `go.mod` and wires it through a thin `lib/shipping.Registry`. Services call **typed** providers (`Shipbubble()`, `FEZ()`) — never a union request facade.
+Khoomi registers providers at startup and resolves them by name at runtime. Application code calls **typed** providers via `FromManager` — not a shared union request type.
 
 ### 1. Startup — register providers
 
-`lib/app/application.go` builds the registry at boot from env config:
+Both carriers are registered on a shared `Manager`. Webhook secrets are separate from API keys:
 
 ```go
-// lib/app/application.go
-func buildShippingRegistry(cfg *ctx.AppConfig, httpClient *http.Client) *shipping.Registry {
-    return shipping.BuildRegistry(shipping.BuildConfig{
-        ShipbubbleAPIKey:        cfg.Shipbubble.APIKey,
-        ShipbubbleWebhookSecret: cfg.Shipbubble.WebhookSecret,
-        FEZUserID:               cfg.FEZ.UserID,
-        FEZPassword:             cfg.FEZ.Password,
-        FEZBaseURL:              cfg.FEZ.BaseURL,
-        FEZWebhookSecret:        cfg.FEZ.SecretKey,
-        HTTPClient:              httpClient,
+mgr := shippingproviders.NewManager()
+
+mgr.Register(shipbubble.New(shipbubble.Config{
+    APIKey:        os.Getenv("SHIPBUBBLE_API_KEY"),
+    WebhookSecret: os.Getenv("SHIPBUBBLE_WEBHOOK_SECRET"),
+    HTTPClient:    httpClient,
+}))
+mgr.Register(fez.New(fez.Config{
+    UserID:        os.Getenv("FEZ_USER_ID"),
+    Password:      os.Getenv("FEZ_PASSWORD"),
+    WebhookSecret: os.Getenv("FEZ_SECRET_KEY"),
+    HTTPClient:    httpClient,
+}))
+```
+
+### 2. Checkout — fetch rates
+
+At checkout Khoomi switches on the seller's carrier and builds the matching typed input. Shipbubble needs full addresses and package dimensions; FEZ needs origin/destination state and weight:
+
+```go
+switch carrier {
+case "shipbubble":
+    sb, _ := shipbubble.FromManager(mgr)
+    rates, err := sb.GetRates(ctx, shipbubble.RatesInput{
+        Sender:    shipbubble.AddressInfo{Name: shopName, Phone: shopPhone, Address: shopAddr},
+        Recipient: shipbubble.AddressInfo{Name: buyerName, Phone: buyerPhone, Address: buyerAddr},
+        WeightKG:  weightKG,
+        LengthCM:  lengthCM, WidthCM: widthCM, HeightCM: heightCM,
+        ItemDescription: itemTitle,
+        ValueNaira:      orderValueNaira,
+        Quantity:        qty,
+    })
+
+case "fez":
+    fp, _ := fez.FromManager(mgr)
+    rates, err := fp.GetRates(ctx, fez.RateInput{
+        OriginState: shopState,
+        DestState:   buyerState,
+        WeightKG:    weightKG,
     })
 }
 ```
 
-`lib/shipping/registry.go` registers each provider with the module `Manager` and exposes typed accessors:
-
-```go
-func (r *Registry) Shipbubble() (shipbubble.Provider, error) {
-    return shipbubble.FromManager(r.inner)
-}
-
-func (r *Registry) FEZ() (fez.Provider, error) {
-    return fez.FromManager(r.inner)
-}
-```
-
-The registry is injected into `shipment_service`, `cart_service`, and shop shipping via `lib/container/services.go`.
-
-### 2. Checkout — fetch multi-courier rates
-
-At checkout, `shipment_service` builds a domain `models.RateRequest` from cart/shop data, then switches on the seller's shipping service and calls the typed provider. Domain → provider mapping lives in `lib/shipping/adapters.go`:
-
-```go
-// services/order/shipping_carrier.go
-func fetchModuleMultiRates(ctx context.Context, registry *shipping.Registry,
-    service models.ShippingService, req models.RateRequest) (*models.MultiRateResult, error) {
-    switch service {
-    case models.ShippingServiceShipbubble:
-        sb, err := registry.Shipbubble()
-        if err != nil { return nil, err }
-        result, err := sb.GetRates(ctx, shipping.ShipbubbleRatesFromDomain(req))
-        return shipping.MultiRateFromModule(result), err
-
-    case models.ShippingServiceFEZ:
-        fp, err := registry.FEZ()
-        if err != nil { return nil, err }
-        result, err := fp.GetRates(ctx, shipping.FEZRateFromDomain(req))
-        return shipping.MultiRateFromModule(result), err
-    }
-    // ...
-}
-```
-
-Rate options are cached in Redis keyed by `request_token` + `courier_id`. At order creation, the chosen `ServiceCode`, `CourierID`, and `RequestToken` are stored on `ShopOrder.Carrier`.
+The buyer picks a courier option. Khoomi caches the quote in Redis keyed by `request_token` + `courier_id`, then persists `ServiceCode`, `CourierID`, and `RequestToken` on the order.
 
 ### 3. Seller ships — create label
 
-When a seller creates a shipment, Khoomi reads the persisted carrier fields from the order (not the shipping service name):
+When the seller fulfils an order, Khoomi passes the **courier** fields saved at checkout — not the carrier name (`"shipbubble"`):
 
 ```go
-// services/order/shipment_service.go
-case models.ShippingServiceShipbubble:
-    sb, _ := ss.registry.Shipbubble()
-    r, err := sb.CreateShipment(ctx, shipbubble.CreateLabelInput{
-        RequestToken: shopOrder.Carrier.RequestToken,
-        ServiceCode:  shopOrder.Carrier.ServiceCode, // courier code, e.g. "gig"
-        CourierID:    shopOrder.Carrier.CourierID,
-    })
+// Shipbubble — label from a prior rate quote
+sb, _ := shipbubble.FromManager(mgr)
+result, err := sb.CreateShipment(ctx, shipbubble.CreateLabelInput{
+    RequestToken: requestToken,
+    ServiceCode:  serviceCode, // e.g. "gig", not "shipbubble"
+    CourierID:    courierID,
+})
 
-case models.ShippingServiceFEZ:
-    fp, _ := ss.registry.FEZ()
-    r, err := fp.CreateShipment(ctx, shipping.FEZCreateOrderFromShop(order, shopOrder))
+// FEZ — direct order create from shop + buyer details
+fp, _ := fez.FromManager(mgr)
+result, err := fp.CreateShipment(ctx, fez.CreateOrderInput{
+    RecipientName:    buyerName,
+    RecipientPhone:   buyerPhone,
+    RecipientAddress: buyerAddr,
+    RecipientState:   buyerState,
+    PickUpState:      shopState,
+    PickUpAddress:    shopAddr,
+    ItemDescription:  fmt.Sprintf("Order %s", orderNumber),
+    UniqueID:         orderNumber + "-" + shopID,
+})
 ```
-
-`lib/shipping/convert.go` maps module results (`CostKobo`, `ShipmentResult`, `TrackingResult`) into Khoomi domain models.
 
 ### 4. Cart preview — FEZ live rates only
 
-The cart page shows estimated shipping per shop. Shipbubble needs full sender/recipient addresses and package dimensions, so Khoomi only calls FEZ live from the cart. Shipbubble rates are calculated at checkout when the buyer's address is known:
+The cart shows estimated shipping per shop. Shipbubble needs the buyer's delivery address, so Khoomi only calls FEZ live from the cart (state + weight). Shipbubble rates are quoted at checkout:
 
 ```go
-// services/cart/cart_service.go
-if service == models.ShippingServiceFEZ && self.registry.HasProvider(service) {
-    fp, _ := self.registry.FEZ()
-    rate, err := fp.GetRate(ctx, fez.RateInput{
-        OriginState: item.ShopAddress.State,
-        DestState:   destState,
-        WeightKG:    weightKG,
-    })
-    if err == nil {
-        opt.Cost = primitives.Kobo(rate.CostKobo)
-    }
-}
+fp, _ := fez.FromManager(mgr)
+rate, err := fp.GetRate(ctx, fez.RateInput{
+    OriginState: shopState,
+    DestState:   buyerState, // from session or default
+    WeightKG:    weightKG,
+})
+// rate.CostKobo, rate.MinDays, rate.MaxDays
 ```
 
-### 5. Webhooks — verify and parse in the handler
+### 5. Webhooks — verify and parse
 
-Webhook handlers receive a typed provider at construction time. They delegate signature verification and payload parsing to the module — no reimplemented HMAC in core-api:
+Webhook handlers receive a typed provider and delegate crypto + parsing to the module:
 
 ```go
-// lib/container/handler_modules.go
-sbProvider, _ := runtime.Carrier.Shipbubble()
-fezProvider, _ := runtime.Carrier.FEZ()
-
-// handlers/webhook/shipbubble_webhook.go
-if !h.provider.ValidateWebhookSignature(body, c.GetHeader("x-ship-signature")) {
-    c.JSON(http.StatusUnauthorized, gin.H{"message": "invalid signature"})
-    return
+// Shipbubble
+if !sb.ValidateWebhookSignature(body, r.Header.Get("x-ship-signature")) {
+    return // 401
 }
-payload, err := h.provider.ParseWebhook(body)
-// → update order status via orderService
+payload, err := sb.ParseWebhook(body)
+
+// FEZ
+if !fp.ValidateWebhookSecret(r.Header.Get("secret-key")) {
+    return // 401
+}
+payload, err := fp.ParseWebhook(body)
+// → update order status from payload.Status
 ```
 
 ### Environment variables
