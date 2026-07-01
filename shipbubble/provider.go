@@ -62,7 +62,7 @@ type Config struct {
 }
 
 type provider struct {
-	client        *Client
+	client        *apiClient
 	webhookSecret string
 	logger        *slog.Logger
 
@@ -92,7 +92,7 @@ func New(cfg Config) Provider {
 	}
 
 	return &provider{
-		client:        newClient(cfg.APIKey, httpClient, cfg.BaseURL),
+		client:        newAPIClient(cfg.APIKey, httpClient, cfg.BaseURL),
 		webhookSecret: cfg.WebhookSecret,
 		logger:        logger,
 		addrCache:     make(map[string]addrCacheEntry),

@@ -52,13 +52,12 @@ rates, err := sb.FetchRates(ctx, shipbubble.RatesInput{
 
 ```
 shipping-providers/
+├── client.go         # shared HTTP transport (Get/Post/Patch/Delete)
 ├── types.go          # shared response types (RateResult, ShipmentResult, …)
 ├── manager.go        # provider registry
-├── shipbubble/manager.go  # shipbubble.FromManager(mgr)
-├── fez/manager.go         # fez.FromManager(mgr)
 ├── conversions.go    # weight + ETA helpers
 ├── shipbubble/       # typed RatesInput, CreateLabelInput
-└── fez/              # typed RateInput, CreateOrderInput
+└── fez/              # typed RateInput, CreateOrderInput + token auth on shared client
 ```
 
 ## License

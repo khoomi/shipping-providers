@@ -1,26 +1,24 @@
 package fez
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"sync"
 	"time"
+
+	shippingproviders "github.com/khoomi/shipping-providers"
 )
 
-// Client is an HTTP client for the FEZ Delivery API.
+// Client wraps the shared HTTP transport with FEZ token lifecycle management.
 type Client struct {
+	http      *shippingproviders.HTTPClient
 	userID    string
 	password  string
 	secretKey *string
-	baseURL   string
-
-	httpClient *http.Client
-	log        *slog.Logger
+	log       *slog.Logger
 
 	mu       sync.Mutex
 	token    string
@@ -31,21 +29,19 @@ func newClient(userID, password, baseURL string, httpClient *http.Client, log *s
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 30 * time.Second}
-	}
-
 	return &Client{
-		userID:     userID,
-		password:   password,
-		secretKey:  nil,
-		baseURL:    baseURL,
-		httpClient: httpClient,
-		log:        log,
+		http: shippingproviders.NewHTTPClient(shippingproviders.ClientConfig{
+			Name:       shippingproviders.NameFEZ,
+			BaseURL:    baseURL,
+			HTTPClient: httpClient,
+			Logger:     log,
+		}),
+		userID:   userID,
+		password: password,
+		log:      log,
 	}
 }
 
-// authenticate obtains a fresh bearer token from the FEZ auth endpoint.
 func (c *Client) authenticate(ctx context.Context) error {
 	body, err := json.Marshal(AuthRequest{
 		UserID:   c.userID,
@@ -55,25 +51,12 @@ func (c *Client) authenticate(ctx context.Context) error {
 		return fmt.Errorf("fez: marshal auth request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/user/authenticate", bytes.NewReader(body))
+	respBody, status, err := c.http.Execute(ctx, http.MethodPost, "/user/authenticate", body)
 	if err != nil {
-		return fmt.Errorf("fez: build auth request: %w", err)
+		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("fez: auth request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("fez: read auth response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("fez: auth returned status %d: %s", resp.StatusCode, string(respBody))
+	if status != http.StatusOK {
+		return fmt.Errorf("fez: auth returned status %d: %s", status, string(respBody))
 	}
 
 	var authResp AuthResponse
@@ -94,9 +77,8 @@ func (c *Client) authenticate(ctx context.Context) error {
 		)
 	}
 
-	// Parse expiry; fall back to 50 minutes if parsing fails.
 	if exp, err := time.Parse("2006-01-02 15:04:05", authResp.AuthDetails.ExpireToken); err == nil {
-		c.tokenExp = exp.Add(-1 * time.Minute) // refresh 1 minute early
+		c.tokenExp = exp.Add(-1 * time.Minute)
 	} else {
 		c.tokenExp = time.Now().Add(50 * time.Minute)
 	}
@@ -104,7 +86,6 @@ func (c *Client) authenticate(ctx context.Context) error {
 	return nil
 }
 
-// ensureToken guarantees a valid cached token. Must be called with c.mu held.
 func (c *Client) ensureToken(ctx context.Context) error {
 	if c.token != "" && time.Now().Before(c.tokenExp) {
 		return nil
@@ -112,33 +93,38 @@ func (c *Client) ensureToken(ctx context.Context) error {
 	return c.authenticate(ctx)
 }
 
-// doRequest executes an HTTP request with auth headers.
-// On a 401 response it re-authenticates once and retries.
+func (c *Client) requestOpts() []shippingproviders.RequestOption {
+	opts := []shippingproviders.RequestOption{shippingproviders.WithBearer(c.token)}
+	if c.secretKey != nil {
+		opts = append(opts, shippingproviders.WithHeader("secret-key", *c.secretKey))
+	}
+	return opts
+}
+
 func (c *Client) doRequest(ctx context.Context, method, path string, body []byte) ([]byte, error) {
 	c.mu.Lock()
 	if err := c.ensureToken(ctx); err != nil {
 		c.mu.Unlock()
 		return nil, err
 	}
-	token := c.token
+	opts := c.requestOpts()
 	c.mu.Unlock()
 
-	respBody, statusCode, err := c.executeRequest(ctx, method, path, body, token)
+	respBody, statusCode, err := c.http.Execute(ctx, method, path, body, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	// On 401, refresh token and retry once.
 	if statusCode == http.StatusUnauthorized {
 		c.mu.Lock()
 		if err := c.authenticate(ctx); err != nil {
 			c.mu.Unlock()
 			return nil, fmt.Errorf("fez: re-auth after 401: %w", err)
 		}
-		token = c.token
+		opts = c.requestOpts()
 		c.mu.Unlock()
 
-		respBody, statusCode, err = c.executeRequest(ctx, method, path, body, token)
+		respBody, statusCode, err = c.http.Execute(ctx, method, path, body, opts...)
 		if err != nil {
 			return nil, err
 		}
@@ -151,47 +137,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body []byte
 	return respBody, nil
 }
 
-func (c *Client) executeRequest(ctx context.Context, method, path string, body []byte, token string) ([]byte, int, error) {
-	var bodyReader io.Reader
-	if body != nil {
-		bodyReader = bytes.NewReader(body)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bodyReader)
-	if err != nil {
-		return nil, 0, fmt.Errorf("fez: build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	if c.secretKey != nil {
-		req.Header.Set("secret-key", *c.secretKey)
-	}
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("fez: request %s %s: %w", method, path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, 0, fmt.Errorf("fez: read response: %w", err)
-	}
-
-	return respBody, resp.StatusCode, nil
-}
-
-// Post sends a POST request to the given path with a JSON body.
 func (c *Client) Post(ctx context.Context, path string, body []byte) ([]byte, error) {
 	return c.doRequest(ctx, http.MethodPost, path, body)
 }
 
-// Get sends a GET request to the given path.
 func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
 	return c.doRequest(ctx, http.MethodGet, path, nil)
 }
 
-// Delete sends a DELETE request to the given path with a JSON body.
 func (c *Client) Delete(ctx context.Context, path string, body []byte) ([]byte, error) {
 	return c.doRequest(ctx, http.MethodDelete, path, body)
 }

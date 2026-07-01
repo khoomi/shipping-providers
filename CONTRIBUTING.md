@@ -20,11 +20,14 @@ const (
 
 ```
 yourcarrier/
-├── client.go
 ├── models.go      # API request/response types
 ├── provider.go    # typed Provider interface + implementation
 └── webhook.go     # signature verification + payload parsing
 ```
+
+Use the root `shippingproviders.HTTPClient` for JSON transport. Add provider-specific
+auth via `RequestOption` helpers (`WithBearer`, `WithHeader`) or a thin wrapper
+(see `shipbubble/http.go` and `fez/client.go`).
 
 ### Typed interface
 
