@@ -150,7 +150,7 @@ func (p *provider) GetRates(ctx context.Context, req RateInput) (*shippingprovid
 		CourierID:   "fez",
 		CourierName: "FEZ Delivery",
 		ServiceCode: "fez",
-		ServiceType: "pickup",
+		ServiceType: shippingproviders.ServiceTypePickup,
 		CostNaira:   rate.CostKobo.ToNaira(),
 		MinDays:     rate.MinDays,
 		MaxDays:     rate.MaxDays,

@@ -452,7 +452,7 @@ func courierToRateOption(c CourierOption) shippingproviders.RateOption {
 		CourierID:   c.CourierID,
 		CourierName: c.CourierName,
 		ServiceCode: c.ServiceCode,
-		ServiceType: c.ServiceType,
+		ServiceType: shippingproviders.ParseServiceType(c.ServiceType),
 		CostNaira:   c.Total,
 		MinDays:     minDays,
 		MaxDays:     maxDays,

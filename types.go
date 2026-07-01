@@ -7,6 +7,19 @@ const (
 	NameFEZ        Name = "fez"
 )
 
+// ServiceType is how a courier collects or delivers a shipment.
+type ServiceType string
+
+const (
+	ServiceTypePickup  ServiceType = "pickup"
+	ServiceTypeDropoff ServiceType = "dropoff"
+)
+
+// ParseServiceType coerces a carrier API string into ServiceType.
+func ParseServiceType(raw string) ServiceType {
+	return ServiceType(raw)
+}
+
 // Kobo is the smallest currency unit (1 Naira = 100 kobo).
 type Kobo int64
 
@@ -28,7 +41,7 @@ type RateOption struct {
 	CourierID          string
 	CourierName        string
 	ServiceCode        string
-	ServiceType        string // "pickup" or "dropoff"
+	ServiceType        ServiceType
 	CostNaira          float64
 	ShippingFeeSavings float64
 	MinDays            int
