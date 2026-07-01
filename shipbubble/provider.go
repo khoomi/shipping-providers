@@ -25,11 +25,12 @@ const (
 // Provider is the typed Shipbubble provider contract.
 type Provider interface {
 	shippingproviders.Provider
+	shippingproviders.ShipmentTracker
+	shippingproviders.ShipmentCanceller
+
 	GetRate(ctx context.Context, req RatesInput) (*shippingproviders.RateResult, error)
-	FetchRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error)
+	GetRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error)
 	CreateShipment(ctx context.Context, req CreateLabelInput) (*shippingproviders.ShipmentResult, error)
-	TrackShipment(ctx context.Context, orderID string) (*shippingproviders.TrackingResult, error)
-	CancelShipment(ctx context.Context, orderID string) error
 	GetCouriers(ctx context.Context) ([]shippingproviders.CourierInfo, error)
 	ValidateWebhookSignature(payload []byte, signature string) bool
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
@@ -99,24 +100,12 @@ func New(cfg Config) Provider {
 	}
 }
 
-// AsProvider narrows a generic provider to the typed Shipbubble interface.
-func AsProvider(p shippingproviders.Provider) (Provider, error) {
-	if p == nil {
-		return nil, fmt.Errorf("provider is nil")
-	}
-	sb, ok := p.(Provider)
-	if !ok {
-		return nil, fmt.Errorf("provider %q is not a shipbubble provider", p.Name())
-	}
-	return sb, nil
-}
-
 func (p *provider) Name() shippingproviders.Name {
 	return shippingproviders.NameShipbubble
 }
 
 func (p *provider) GetRate(ctx context.Context, req RatesInput) (*shippingproviders.RateResult, error) {
-	rates, err := p.FetchRates(ctx, req)
+	rates, err := p.GetRates(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -131,13 +120,13 @@ func (p *provider) GetRate(ctx context.Context, req RatesInput) (*shippingprovid
 	}
 
 	return &shippingproviders.RateResult{
-		CostKobo: shippingproviders.KoboFromNaira(pick.CostNaira),
+		CostKobo: pick.CostKobo,
 		MinDays:  pick.MinDays,
 		MaxDays:  pick.MaxDays,
 	}, nil
 }
 
-func (p *provider) FetchRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error) {
+func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error) {
 	senderCode, err := p.validateAddress(ctx, req.Sender)
 	if err != nil {
 		return nil, fmt.Errorf("sender address validation failed: %w", err)
@@ -229,6 +218,11 @@ func (p *provider) FetchRates(ctx context.Context, req RatesInput) (*shippingpro
 	}
 
 	return result, nil
+}
+
+// FetchRates is deprecated; use GetRates.
+func (p *provider) FetchRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error) {
+	return p.GetRates(ctx, req)
 }
 
 func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*shippingproviders.ShipmentResult, error) {
@@ -453,7 +447,7 @@ func courierToRateOption(c CourierOption) shippingproviders.RateOption {
 		CourierName: c.CourierName,
 		ServiceCode: c.ServiceCode,
 		ServiceType: shippingproviders.ParseServiceType(c.ServiceType),
-		CostNaira:   c.Total,
+		CostKobo:    shippingproviders.KoboFromNaira(c.Total),
 		MinDays:     minDays,
 		MaxDays:     maxDays,
 	}

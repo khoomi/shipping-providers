@@ -19,11 +19,12 @@ const rateCacheTTL = 30 * time.Minute
 // Provider is the typed FEZ shipping provider contract.
 type Provider interface {
 	shippingproviders.Provider
+	shippingproviders.ShipmentTracker
+	shippingproviders.ShipmentCanceller
+
 	GetRate(ctx context.Context, req RateInput) (*shippingproviders.RateResult, error)
 	GetRates(ctx context.Context, req RateInput) (*shippingproviders.MultiRateResult, error)
 	CreateShipment(ctx context.Context, req CreateOrderInput) (*shippingproviders.ShipmentResult, error)
-	TrackShipment(ctx context.Context, orderID string) (*shippingproviders.TrackingResult, error)
-	CancelShipment(ctx context.Context, orderID string) error
 	GetCouriers(ctx context.Context) ([]shippingproviders.CourierInfo, error)
 	ValidateWebhookSecret(headerValue string) bool
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
@@ -58,11 +59,6 @@ func New(cfg Config) Provider {
 		webhookSecret: cfg.WebhookSecret,
 		log:           cfg.Logger,
 	}
-}
-
-// AsProvider returns the base shipping provider interface for registry use.
-func AsProvider(p Provider) shippingproviders.Provider {
-	return p
 }
 
 func (p *provider) Name() shippingproviders.Name {
@@ -151,7 +147,7 @@ func (p *provider) GetRates(ctx context.Context, req RateInput) (*shippingprovid
 		CourierName: "FEZ Delivery",
 		ServiceCode: "fez",
 		ServiceType: shippingproviders.ServiceTypePickup,
-		CostNaira:   rate.CostKobo.ToNaira(),
+		CostKobo:    rate.CostKobo,
 		MinDays:     rate.MinDays,
 		MaxDays:     rate.MaxDays,
 	}

@@ -2,11 +2,10 @@ package fez
 
 import "encoding/json"
 
-// ValidateWebhookSecret reports whether the provided header value matches the
-// configured webhook secret. When no secret is configured, any value is accepted.
+// ValidateWebhookSecret reports whether the provided header value matches the configured secret.
 func (p *provider) ValidateWebhookSecret(headerValue string) bool {
-	if p.webhookSecret == "" {
-		return true
+	if p.webhookSecret == "" || headerValue == "" {
+		return false
 	}
 	return headerValue == p.webhookSecret
 }

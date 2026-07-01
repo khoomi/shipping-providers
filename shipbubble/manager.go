@@ -15,5 +15,9 @@ func FromManager(mgr *shippingproviders.Manager) (Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return AsProvider(p)
+	sb, ok := p.(Provider)
+	if !ok || sb == nil {
+		return nil, fmt.Errorf("registered provider %q does not implement shipbubble.Provider", shippingproviders.NameShipbubble)
+	}
+	return sb, nil
 }

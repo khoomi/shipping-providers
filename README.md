@@ -31,7 +31,7 @@ mgr.Register(fez.New(fez.Config{
 }))
 
 sb, _ := shipbubble.FromManager(mgr)
-rates, err := sb.FetchRates(ctx, shipbubble.RatesInput{
+rates, err := sb.GetRates(ctx, shipbubble.RatesInput{
     Sender:    shipbubble.AddressInfo{Name: "Shop", Phone: "080...", Address: "Lagos"},
     Recipient: shipbubble.AddressInfo{Name: "Buyer", Phone: "081...", Address: "Abuja"},
     WeightKG:  2,
@@ -41,11 +41,43 @@ rates, err := sb.FetchRates(ctx, shipbubble.RatesInput{
 })
 ```
 
+## Target architecture
+
+How Khoomi core-api should integrate — typed providers at the service layer, not a union-request facade:
+
+```mermaid
+flowchart TB
+    subgraph core_api["core-api"]
+        SS[shipment_service]
+        CS[cart_service]
+        WH[webhook handlers]
+        REG["lib/shipping.Registry"]
+        ADAPT["adapters: order → RatesInput / RateInput"]
+    end
+
+    subgraph module["shipping-providers"]
+        RM[Manager registry]
+        SB[shipbubble.Provider]
+        FZ[fez.Provider]
+        HTTP[HTTPClient]
+    end
+
+    SS --> ADAPT --> REG
+    CS --> REG
+    REG --> RM
+    RM --> SB
+    RM --> FZ
+    SB --> HTTP
+    FZ --> HTTP
+    WH -->|Validate + Parse| SB
+    WH -->|Validate + Parse| FZ
+```
+
 ## Included providers
 
 | Provider | Rates | Shipments | Tracking | Webhook |
 |----------|-------|-----------|----------|---------|
-| Shipbubble | Multi-courier `FetchRates` | Label via request token | Yes | HMAC-SHA512 (`x-ship-signature`) |
+| Shipbubble | Multi-courier `GetRates` | Label via request token | Yes | HMAC-SHA512 (`x-ship-signature`) |
 | FEZ | State/weight cost + ETA | Direct order create | Yes | `secret-key` header |
 
 ## Structure
@@ -53,11 +85,12 @@ rates, err := sb.FetchRates(ctx, shipbubble.RatesInput{
 ```
 shipping-providers/
 ├── client.go         # shared HTTP transport (Get/Post/Patch/Delete)
+├── provider.go       # Provider, ShipmentTracker, ShipmentCanceller
 ├── types.go          # shared response types (RateResult, ShipmentResult, …)
 ├── manager.go        # provider registry
 ├── conversions.go    # weight + ETA helpers
 ├── shipbubble/       # typed RatesInput, CreateLabelInput
-└── fez/              # typed RateInput, CreateOrderInput + token auth on shared client
+└── fez/              # typed RateInput, CreateOrderInput + token auth
 ```
 
 ## License

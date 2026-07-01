@@ -15,9 +15,23 @@ const (
 	ServiceTypeDropoff ServiceType = "dropoff"
 )
 
-// ParseServiceType coerces a carrier API string into ServiceType.
+// ParseServiceType normalizes a carrier API service type string.
 func ParseServiceType(raw string) ServiceType {
-	return ServiceType(raw)
+	switch ServiceType(raw) {
+	case ServiceTypePickup, ServiceTypeDropoff:
+		return ServiceType(raw)
+	default:
+		return ServiceType(raw)
+	}
+}
+
+func (s ServiceType) IsValid() bool {
+	switch s {
+	case ServiceTypePickup, ServiceTypeDropoff:
+		return true
+	default:
+		return false
+	}
 }
 
 // Kobo is the smallest currency unit (1 Naira = 100 kobo).
@@ -42,8 +56,8 @@ type RateOption struct {
 	CourierName        string
 	ServiceCode        string
 	ServiceType        ServiceType
-	CostNaira          float64
-	ShippingFeeSavings float64
+	CostKobo           Kobo
+	ShippingFeeSavings float64 // Naira; seller subsidy applied in core-api checkout
 	MinDays            int
 	MaxDays            int
 }

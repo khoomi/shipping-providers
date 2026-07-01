@@ -82,8 +82,8 @@ func TestCourierToRateOption(t *testing.T) {
 	if opt.ServiceType != shippingproviders.ServiceTypePickup {
 		t.Fatalf("expected pickup, got %s", opt.ServiceType)
 	}
-	if opt.CostNaira != 2500.50 {
-		t.Fatalf("expected 2500.50, got %f", opt.CostNaira)
+	if opt.CostKobo != 250050 {
+		t.Fatalf("expected 250050 kobo, got %d", opt.CostKobo)
 	}
 	if opt.MinDays < 1 || opt.MaxDays < 1 {
 		t.Fatalf("expected positive days, got min=%d max=%d", opt.MinDays, opt.MaxDays)
@@ -350,7 +350,7 @@ func TestFetchRates_ParsesCouriers(t *testing.T) {
 	defer srv.Close()
 
 	p := newTestProvider(srv.URL)
-	result, err := p.FetchRates(context.Background(), RatesInput{
+	result, err := p.GetRates(context.Background(), RatesInput{
 		Sender:    AddressInfo{Name: "S", Phone: "080", Address: "A"},
 		Recipient: AddressInfo{Name: "R", Phone: "081", Address: "B"},
 		WeightKG:  2,
@@ -370,30 +370,6 @@ func TestFetchRates_ParsesCouriers(t *testing.T) {
 	}
 	if result.Fastest == nil || result.Fastest.CourierName != "Express" {
 		t.Fatal("expected fastest to be Express")
-	}
-}
-
-// --- AsProvider ---
-
-func TestAsProvider_Success(t *testing.T) {
-	p := New(Config{APIKey: "test"})
-	got, err := AsProvider(p)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got != p {
-		t.Fatal("expected same provider instance")
-	}
-}
-
-type fakeProvider struct{}
-
-func (fakeProvider) Name() shippingproviders.Name { return "fake" }
-
-func TestAsProvider_WrongType(t *testing.T) {
-	_, err := AsProvider(fakeProvider{})
-	if err == nil {
-		t.Fatal("expected error for wrong provider type")
 	}
 }
 
