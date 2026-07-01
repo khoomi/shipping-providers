@@ -317,9 +317,9 @@ func TestGetRate_ReturnsCheapest(t *testing.T) {
 	}
 }
 
-// --- FetchRates response parsing ---
+// --- GetRates response parsing ---
 
-func TestFetchRates_ParsesCouriers(t *testing.T) {
+func TestGetRates_ParsesCouriers(t *testing.T) {
 	fastest := CourierOption{
 		CourierID:   "fast",
 		CourierName: "Express",

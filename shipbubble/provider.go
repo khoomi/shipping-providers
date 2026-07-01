@@ -220,11 +220,6 @@ func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shippingprovi
 	return result, nil
 }
 
-// FetchRates is deprecated; use GetRates.
-func (p *provider) FetchRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error) {
-	return p.GetRates(ctx, req)
-}
-
 func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*shippingproviders.ShipmentResult, error) {
 	sbReq := CreateShipmentRequest{
 		RequestToken: req.RequestToken,
