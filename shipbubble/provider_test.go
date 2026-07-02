@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	shippingproviders "github.com/khoomi/shipping-providers"
+	shipproviders "github.com/khoomi/shipproviders"
 )
 
 // --- estimateDeliveryDays ---
@@ -79,7 +79,7 @@ func TestCourierToRateOption(t *testing.T) {
 	if opt.ServiceCode != "dhl_express" {
 		t.Fatalf("expected dhl_express, got %s", opt.ServiceCode)
 	}
-	if opt.ServiceType != shippingproviders.ServiceTypePickup {
+	if opt.ServiceType != shipproviders.ServiceTypePickup {
 		t.Fatalf("expected pickup, got %s", opt.ServiceType)
 	}
 	if opt.CostKobo != 250050 {

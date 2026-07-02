@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"net/http"
 
-	shippingproviders "github.com/khoomi/shipping-providers"
+	shipproviders "github.com/khoomi/shipproviders"
 )
 
 const defaultBaseURL = "https://api.shipbubble.com/v1"
 
 // ShipbubbleAPIError is a parsed Shipbubble API error response.
-type ShipbubbleAPIError = shippingproviders.APIError
+type ShipbubbleAPIError = shipproviders.APIError
 
 type apiClient struct {
-	inner  *shippingproviders.HTTPClient
+	inner  *shipproviders.HTTPClient
 	apiKey string
 }
 
@@ -24,8 +24,8 @@ func newAPIClient(apiKey string, hc *http.Client, baseURL string) *apiClient {
 		baseURL = defaultBaseURL
 	}
 	return &apiClient{
-		inner: shippingproviders.NewHTTPClient(shippingproviders.ClientConfig{
-			Name:        shippingproviders.NameShipbubble,
+		inner: shipproviders.NewHTTPClient(shipproviders.ClientConfig{
+			Name:        shipproviders.NameShipbubble,
 			BaseURL:     baseURL,
 			HTTPClient:  hc,
 			ErrorParser: parseAPIError,
@@ -34,8 +34,8 @@ func newAPIClient(apiKey string, hc *http.Client, baseURL string) *apiClient {
 	}
 }
 
-func (c *apiClient) auth() []shippingproviders.RequestOption {
-	return []shippingproviders.RequestOption{shippingproviders.WithBearer(c.apiKey)}
+func (c *apiClient) auth() []shipproviders.RequestOption {
+	return []shipproviders.RequestOption{shipproviders.WithBearer(c.apiKey)}
 }
 
 func (c *apiClient) Post(ctx context.Context, endpoint string, payload any) ([]byte, error) {
@@ -55,8 +55,8 @@ func parseAPIError(statusCode int, body []byte) error {
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(body, &apiErr) == nil && apiErr.Message != "" {
-		return &shippingproviders.APIError{
-			Provider:   shippingproviders.NameShipbubble,
+		return &shipproviders.APIError{
+			Provider:   shipproviders.NameShipbubble,
 			StatusCode: statusCode,
 			Message:    apiErr.Message,
 		}

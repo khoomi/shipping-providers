@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	shippingproviders "github.com/khoomi/shipping-providers"
+	shipproviders "github.com/khoomi/shipproviders"
 )
 
 // Client wraps the shared HTTP transport with FEZ token lifecycle management.
 type Client struct {
-	http      *shippingproviders.HTTPClient
+	http      *shipproviders.HTTPClient
 	userID    string
 	password  string
 	secretKey *string
@@ -30,8 +30,8 @@ func newClient(userID, password, baseURL string, httpClient *http.Client, log *s
 		baseURL = defaultBaseURL
 	}
 	return &Client{
-		http: shippingproviders.NewHTTPClient(shippingproviders.ClientConfig{
-			Name:       shippingproviders.NameFEZ,
+		http: shipproviders.NewHTTPClient(shipproviders.ClientConfig{
+			Name:       shipproviders.NameFEZ,
 			BaseURL:    baseURL,
 			HTTPClient: httpClient,
 			Logger:     log,
@@ -93,10 +93,10 @@ func (c *Client) ensureToken(ctx context.Context) error {
 	return c.authenticate(ctx)
 }
 
-func (c *Client) requestOpts() []shippingproviders.RequestOption {
-	opts := []shippingproviders.RequestOption{shippingproviders.WithBearer(c.token)}
+func (c *Client) requestOpts() []shipproviders.RequestOption {
+	opts := []shipproviders.RequestOption{shipproviders.WithBearer(c.token)}
 	if c.secretKey != nil {
-		opts = append(opts, shippingproviders.WithHeader("secret-key", *c.secretKey))
+		opts = append(opts, shipproviders.WithHeader("secret-key", *c.secretKey))
 	}
 	return opts
 }

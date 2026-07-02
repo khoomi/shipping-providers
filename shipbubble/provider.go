@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	shippingproviders "github.com/khoomi/shipping-providers"
+	shipproviders "github.com/khoomi/shipproviders"
 )
 
 const (
@@ -24,14 +24,14 @@ const (
 
 // Provider is the typed Shipbubble provider contract.
 type Provider interface {
-	shippingproviders.Provider
-	shippingproviders.ShipmentTracker
-	shippingproviders.ShipmentCanceller
+	shipproviders.Provider
+	shipproviders.ShipmentTracker
+	shipproviders.ShipmentCanceller
 
-	GetRate(ctx context.Context, req RatesInput) (*shippingproviders.RateResult, error)
-	GetRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error)
-	CreateShipment(ctx context.Context, req CreateLabelInput) (*shippingproviders.ShipmentResult, error)
-	GetCouriers(ctx context.Context) ([]shippingproviders.CourierInfo, error)
+	GetRate(ctx context.Context, req RatesInput) (*shipproviders.RateResult, error)
+	GetRates(ctx context.Context, req RatesInput) (*shipproviders.MultiRateResult, error)
+	CreateShipment(ctx context.Context, req CreateLabelInput) (*shipproviders.ShipmentResult, error)
+	GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error)
 	ValidateWebhookSignature(payload []byte, signature string) bool
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
 }
@@ -100,11 +100,11 @@ func New(cfg Config) Provider {
 	}
 }
 
-func (p *provider) Name() shippingproviders.Name {
-	return shippingproviders.NameShipbubble
+func (p *provider) Name() shipproviders.Name {
+	return shipproviders.NameShipbubble
 }
 
-func (p *provider) GetRate(ctx context.Context, req RatesInput) (*shippingproviders.RateResult, error) {
+func (p *provider) GetRate(ctx context.Context, req RatesInput) (*shipproviders.RateResult, error) {
 	rates, err := p.GetRates(ctx, req)
 	if err != nil {
 		return nil, err
@@ -119,14 +119,14 @@ func (p *provider) GetRate(ctx context.Context, req RatesInput) (*shippingprovid
 		pick = &rates.Options[0]
 	}
 
-	return &shippingproviders.RateResult{
+	return &shipproviders.RateResult{
 		CostKobo: pick.CostKobo,
 		MinDays:  pick.MinDays,
 		MaxDays:  pick.MaxDays,
 	}, nil
 }
 
-func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shippingproviders.MultiRateResult, error) {
+func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shipproviders.MultiRateResult, error) {
 	senderCode, err := p.validateAddress(ctx, req.Sender)
 	if err != nil {
 		return nil, fmt.Errorf("sender address validation failed: %w", err)
@@ -198,7 +198,7 @@ func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shippingprovi
 		return nil, fmt.Errorf("rates request failed: %s", resp.Message)
 	}
 
-	result := &shippingproviders.MultiRateResult{
+	result := &shipproviders.MultiRateResult{
 		RequestToken: resp.Data.RequestToken,
 	}
 
@@ -220,7 +220,7 @@ func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shippingprovi
 	return result, nil
 }
 
-func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*shippingproviders.ShipmentResult, error) {
+func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*shipproviders.ShipmentResult, error) {
 	sbReq := CreateShipmentRequest{
 		RequestToken: req.RequestToken,
 		ServiceCode:  req.ServiceCode,
@@ -241,7 +241,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*s
 		return nil, fmt.Errorf("create shipment failed: %s", resp.Message)
 	}
 
-	return &shippingproviders.ShipmentResult{
+	return &shipproviders.ShipmentResult{
 		OrderID:        resp.Data.OrderID,
 		TrackingNumber: resp.Data.Courier.TrackingCode,
 		CarrierName:    resp.Data.Courier.Name,
@@ -249,7 +249,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*s
 	}, nil
 }
 
-func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shippingproviders.TrackingResult, error) {
+func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipproviders.TrackingResult, error) {
 	body, err := p.client.Get(ctx, "/shipping/labels/list/"+url.PathEscape(orderID))
 	if err != nil {
 		return nil, fmt.Errorf("get shipment failed: %w", err)
@@ -265,21 +265,21 @@ func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipping
 	}
 
 	s := resp.Data.Results[0]
-	var history []shippingproviders.TrackingEvent
+	var history []shipproviders.TrackingEvent
 	for _, e := range s.PackageStatus {
-		history = append(history, shippingproviders.TrackingEvent{
+		history = append(history, shipproviders.TrackingEvent{
 			Status:    e.Status,
 			Timestamp: e.Datetime,
 		})
 	}
 	for _, e := range s.Events {
-		history = append(history, shippingproviders.TrackingEvent{
+		history = append(history, shipproviders.TrackingEvent{
 			Status:      e.Message,
 			Description: e.Location,
 			Timestamp:   e.Captured,
 		})
 	}
-	return &shippingproviders.TrackingResult{
+	return &shipproviders.TrackingResult{
 		Status:      s.Status,
 		TrackingURL: s.TrackingURL,
 		History:     history,
@@ -302,7 +302,7 @@ func (p *provider) CancelShipment(ctx context.Context, orderID string) error {
 	return nil
 }
 
-func (p *provider) GetCouriers(ctx context.Context) ([]shippingproviders.CourierInfo, error) {
+func (p *provider) GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error) {
 	body, err := p.client.Get(ctx, "/shipping/couriers")
 	if err != nil {
 		return nil, fmt.Errorf("get couriers failed: %w", err)
@@ -313,9 +313,9 @@ func (p *provider) GetCouriers(ctx context.Context) ([]shippingproviders.Courier
 		return nil, fmt.Errorf("couriers parse failed: %w", err)
 	}
 
-	couriers := make([]shippingproviders.CourierInfo, 0, len(resp.Data))
+	couriers := make([]shipproviders.CourierInfo, 0, len(resp.Data))
 	for _, c := range resp.Data {
-		couriers = append(couriers, shippingproviders.CourierInfo{
+		couriers = append(couriers, shipproviders.CourierInfo{
 			Name:        c.Name,
 			ServiceCode: c.ServiceCode,
 			Image:       c.PinImage,
@@ -434,15 +434,15 @@ func (p *provider) validateAddress(ctx context.Context, addr AddressInfo) (int, 
 	return code, nil
 }
 
-func courierToRateOption(c CourierOption) shippingproviders.RateOption {
+func courierToRateOption(c CourierOption) shipproviders.RateOption {
 	minDays, maxDays := estimateDeliveryDays(c.DeliveryETA)
 
-	return shippingproviders.RateOption{
+	return shipproviders.RateOption{
 		CourierID:   c.CourierID,
 		CourierName: c.CourierName,
 		ServiceCode: c.ServiceCode,
-		ServiceType: shippingproviders.ParseServiceType(c.ServiceType),
-		CostKobo:    shippingproviders.KoboFromNaira(c.Total),
+		ServiceType: shipproviders.ParseServiceType(c.ServiceType),
+		CostKobo:    shipproviders.KoboFromNaira(c.Total),
 		MinDays:     minDays,
 		MaxDays:     maxDays,
 	}
@@ -457,7 +457,7 @@ func estimateDeliveryDays(eta string) (int, int) {
 	if err != nil {
 		t, err = time.Parse("2006-01-02T15:04:05", eta)
 		if err != nil {
-			return shippingproviders.ParseETAString(eta)
+			return shipproviders.ParseETAString(eta)
 		}
 	}
 
@@ -474,4 +474,4 @@ func estimateDeliveryDays(eta string) (int, int) {
 	return minDays, days
 }
 
-var _ shippingproviders.Provider = (*provider)(nil)
+var _ shipproviders.Provider = (*provider)(nil)

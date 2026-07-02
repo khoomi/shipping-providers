@@ -1,4 +1,4 @@
-package shippingproviders
+package shipproviders
 
 import "testing"
 

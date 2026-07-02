@@ -25,7 +25,7 @@ yourcarrier/
 └── webhook.go     # signature verification + payload parsing
 ```
 
-Use the root `shippingproviders.HTTPClient` for JSON transport. Add provider-specific
+Use the root `shipproviders.HTTPClient` for JSON transport. Add provider-specific
 auth via `RequestOption` helpers (`WithBearer`, `WithHeader`) or a thin wrapper
 (see `shipbubble/http.go` and `fez/client.go`).
 
@@ -35,9 +35,9 @@ Do **not** add fields to a shared request struct. Each provider defines its own 
 
 ```go
 type Provider interface {
-    shippingproviders.Provider
-    GetRates(ctx context.Context, req YourRateInput) (*shippingproviders.MultiRateResult, error)
-    CreateShipment(ctx context.Context, req YourShipmentInput) (*shippingproviders.ShipmentResult, error)
+    shipproviders.Provider
+    GetRates(ctx context.Context, req YourRateInput) (*shipproviders.MultiRateResult, error)
+    CreateShipment(ctx context.Context, req YourShipmentInput) (*shipproviders.ShipmentResult, error)
     // …
 }
 ```
@@ -48,7 +48,7 @@ Register with the manager:
 mgr.Register(yourcarrier.New(cfg))
 ```
 
-Add `FromManager(mgr *shippingproviders.Manager)` in your package if the provider is first-class in Khoomi.
+Add `FromManager(mgr *shipproviders.Manager)` in your package if the provider is first-class in Khoomi.
 
 ### Webhooks
 

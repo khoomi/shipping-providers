@@ -11,21 +11,21 @@ import (
 	"sync"
 	"time"
 
-	shippingproviders "github.com/khoomi/shipping-providers"
+	shipproviders "github.com/khoomi/shipproviders"
 )
 
 const rateCacheTTL = 30 * time.Minute
 
 // Provider is the typed FEZ shipping provider contract.
 type Provider interface {
-	shippingproviders.Provider
-	shippingproviders.ShipmentTracker
-	shippingproviders.ShipmentCanceller
+	shipproviders.Provider
+	shipproviders.ShipmentTracker
+	shipproviders.ShipmentCanceller
 
-	GetRate(ctx context.Context, req RateInput) (*shippingproviders.RateResult, error)
-	GetRates(ctx context.Context, req RateInput) (*shippingproviders.MultiRateResult, error)
-	CreateShipment(ctx context.Context, req CreateOrderInput) (*shippingproviders.ShipmentResult, error)
-	GetCouriers(ctx context.Context) ([]shippingproviders.CourierInfo, error)
+	GetRate(ctx context.Context, req RateInput) (*shipproviders.RateResult, error)
+	GetRates(ctx context.Context, req RateInput) (*shipproviders.MultiRateResult, error)
+	CreateShipment(ctx context.Context, req CreateOrderInput) (*shipproviders.ShipmentResult, error)
+	GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error)
 	ValidateWebhookSecret(headerValue string) bool
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
 }
@@ -41,7 +41,7 @@ type Config struct {
 }
 
 type cachedRate struct {
-	result *shippingproviders.RateResult
+	result *shipproviders.RateResult
 	expiry time.Time
 }
 
@@ -61,8 +61,8 @@ func New(cfg Config) Provider {
 	}
 }
 
-func (p *provider) Name() shippingproviders.Name {
-	return shippingproviders.NameFEZ
+func (p *provider) Name() shipproviders.Name {
+	return shipproviders.NameFEZ
 }
 
 func rateCacheKey(origin, dest string, weight int) string {
@@ -70,7 +70,7 @@ func rateCacheKey(origin, dest string, weight int) string {
 }
 
 // GetRate returns a single rate estimate for FEZ delivery.
-func (p *provider) GetRate(ctx context.Context, req RateInput) (*shippingproviders.RateResult, error) {
+func (p *provider) GetRate(ctx context.Context, req RateInput) (*shipproviders.RateResult, error) {
 	key := rateCacheKey(req.OriginState, req.DestState, req.WeightKG)
 	if cached, ok := p.rateCache.Load(key); ok {
 		if entry := cached.(*cachedRate); time.Now().Before(entry.expiry) {
@@ -98,7 +98,7 @@ func (p *provider) GetRate(ctx context.Context, req RateInput) (*shippingprovide
 		return nil, fmt.Errorf("fez: decode cost response: %w", err)
 	}
 
-	costKobo := shippingproviders.KoboFromNaira(costResp.TotalCost)
+	costKobo := shipproviders.KoboFromNaira(costResp.TotalCost)
 
 	etaReq, err := json.Marshal(DeliveryTimeRequest{
 		DeliveryType: "local",
@@ -122,11 +122,11 @@ func (p *provider) GetRate(ctx context.Context, req RateInput) (*shippingprovide
 				p.log.Warn("fez: decode eta response failed, using defaults", "error", err)
 			}
 		} else {
-			minDays, maxDays = shippingproviders.ParseETAString(etaResp.Data.ETA)
+			minDays, maxDays = shipproviders.ParseETAString(etaResp.Data.ETA)
 		}
 	}
 
-	result := &shippingproviders.RateResult{
+	result := &shipproviders.RateResult{
 		CostKobo: costKobo,
 		MinDays:  minDays,
 		MaxDays:  maxDays,
@@ -136,25 +136,25 @@ func (p *provider) GetRate(ctx context.Context, req RateInput) (*shippingprovide
 }
 
 // GetRates returns available rate options for FEZ delivery.
-func (p *provider) GetRates(ctx context.Context, req RateInput) (*shippingproviders.MultiRateResult, error) {
+func (p *provider) GetRates(ctx context.Context, req RateInput) (*shipproviders.MultiRateResult, error) {
 	rate, err := p.GetRate(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 
-	option := shippingproviders.RateOption{
+	option := shipproviders.RateOption{
 		CourierID:   "fez",
 		CourierName: "FEZ Delivery",
 		ServiceCode: "fez",
-		ServiceType: shippingproviders.ServiceTypePickup,
+		ServiceType: shipproviders.ServiceTypePickup,
 		CostKobo:    rate.CostKobo,
 		MinDays:     rate.MinDays,
 		MaxDays:     rate.MaxDays,
 	}
 
-	return &shippingproviders.MultiRateResult{
+	return &shipproviders.MultiRateResult{
 		RequestToken: generateToken(),
-		Options:      []shippingproviders.RateOption{option},
+		Options:      []shipproviders.RateOption{option},
 		Cheapest:     &option,
 		Fastest:      &option,
 	}, nil
@@ -167,7 +167,7 @@ func generateToken() string {
 }
 
 // CreateShipment creates a FEZ delivery order.
-func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*shippingproviders.ShipmentResult, error) {
+func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*shipproviders.ShipmentResult, error) {
 	item := CreateOrderItem{
 		RecipientName:    req.RecipientName,
 		RecipientPhone:   req.RecipientPhone,
@@ -207,7 +207,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*s
 		return nil, fmt.Errorf("fez: no order number in response")
 	}
 
-	return &shippingproviders.ShipmentResult{
+	return &shipproviders.ShipmentResult{
 		OrderID:        orderNo,
 		TrackingNumber: orderNo,
 		CarrierName:    "FEZ Delivery",
@@ -215,7 +215,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*s
 }
 
 // TrackShipment retrieves tracking information for a FEZ order.
-func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shippingproviders.TrackingResult, error) {
+func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipproviders.TrackingResult, error) {
 	respBody, err := p.client.Get(ctx, "/order/track/"+orderID)
 	if err != nil {
 		return nil, fmt.Errorf("fez: track order: %w", err)
@@ -226,16 +226,16 @@ func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipping
 		return nil, fmt.Errorf("fez: decode track response: %w", err)
 	}
 
-	events := make([]shippingproviders.TrackingEvent, len(trackResp.History))
+	events := make([]shipproviders.TrackingEvent, len(trackResp.History))
 	for i, h := range trackResp.History {
-		events[i] = shippingproviders.TrackingEvent{
+		events[i] = shipproviders.TrackingEvent{
 			Status:      h.OrderStatus,
 			Description: h.StatusDescription,
 			Timestamp:   h.StatusCreationDate,
 		}
 	}
 
-	return &shippingproviders.TrackingResult{
+	return &shipproviders.TrackingResult{
 		Status:  trackResp.Order.OrderStatus,
 		History: events,
 	}, nil
@@ -256,8 +256,8 @@ func (p *provider) CancelShipment(ctx context.Context, orderID string) error {
 }
 
 // GetCouriers returns static courier info for FEZ Delivery.
-func (p *provider) GetCouriers(_ context.Context) ([]shippingproviders.CourierInfo, error) {
-	return []shippingproviders.CourierInfo{
+func (p *provider) GetCouriers(_ context.Context) ([]shipproviders.CourierInfo, error) {
+	return []shipproviders.CourierInfo{
 		{
 			Name:        "FEZ Delivery",
 			ServiceCode: "fez",

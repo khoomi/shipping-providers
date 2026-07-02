@@ -1,4 +1,4 @@
-# shipping-providers
+# shipproviders
 
 Go client for shipping carriers in Nigeria. [Khoomi](https://khoomi.com) uses it in production.
 
@@ -7,18 +7,18 @@ Shipbubble and FEZ Delivery are included. Each provider exposes **typed request 
 ## Install
 
 ```bash
-go get github.com/khoomi/shipping-providers
+go get github.com/khoomi/shipproviders
 ```
 
 ## Quick start
 
 ```go
 import (
-    shippingproviders "github.com/khoomi/shipping-providers"
-    "github.com/khoomi/shipping-providers/shipbubble"
+    shipproviders "github.com/khoomi/shipproviders"
+    "github.com/khoomi/shipproviders/shipbubble"
 )
 
-mgr := shippingproviders.NewManager()
+mgr := shipproviders.NewManager()
 mgr.Register(shipbubble.New(shipbubble.Config{
     APIKey:        os.Getenv("SHIPBUBBLE_API_KEY"),
     WebhookSecret: os.Getenv("SHIPBUBBLE_WEBHOOK_SECRET"),
@@ -44,7 +44,7 @@ Khoomi registers providers at startup and resolves them by name at runtime. Appl
 Both carriers are registered on a shared `Manager`. Webhook secrets are separate from API keys:
 
 ```go
-mgr := shippingproviders.NewManager()
+mgr := shipproviders.NewManager()
 
 mgr.Register(shipbubble.New(shipbubble.Config{
     APIKey:        os.Getenv("SHIPBUBBLE_API_KEY"),
@@ -168,7 +168,7 @@ payload, err := fp.ParseWebhook(body)
 ## Structure
 
 ```
-shipping-providers/
+shipproviders/
 ├── client.go         # shared HTTP transport (Get/Post/Patch/Delete)
 ├── provider.go       # Provider, ShipmentTracker, ShipmentCanceller
 ├── types.go          # shared response types (RateResult, ShipmentResult, …)
