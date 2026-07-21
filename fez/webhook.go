@@ -2,12 +2,14 @@ package fez
 
 import "encoding/json"
 
-// ValidateWebhookSecret reports whether the provided header value matches the configured secret.
+// ValidateWebhookSecret reports whether the provided header value matches the FEZ org secret key
+// obtained during authentication.
 func (p *provider) ValidateWebhookSecret(headerValue string) bool {
-	if p.webhookSecret == "" || headerValue == "" {
+	if headerValue == "" {
 		return false
 	}
-	return headerValue == p.webhookSecret
+	secret := p.client.SecretKey()
+	return secret != "" && headerValue == secret
 }
 
 // ParseWebhook unmarshals a FEZ webhook payload.

@@ -148,3 +148,12 @@ func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
 func (c *Client) Delete(ctx context.Context, path string, body []byte) ([]byte, error) {
 	return c.doRequest(ctx, http.MethodDelete, path, body)
 }
+
+// SecretKey returns the organization secret key obtained during authentication.
+// Returns empty string if not yet authenticated.
+func (c *Client) SecretKey() string {
+	if c.secretKey == nil {
+		return ""
+	}
+	return *c.secretKey
+}

@@ -15,6 +15,8 @@ type CreateOrderInput struct {
 	RecipientName, RecipientPhone, RecipientEmail string
 	RecipientAddress, RecipientState                string
 	PickUpState, PickUpAddress                      string
+	SenderName, SenderPhone, SenderAddress           string
+	ThirdParty                                      bool
 	ItemDescription, ValueOfItem                    string
 	Weight                                          int
 	UniqueID, BatchID                               string
@@ -82,6 +84,10 @@ type CreateOrderItem struct {
 	RecipientState   string `json:"recipientState"`
 	PickUpState      string `json:"pickUpState,omitempty"`
 	PickUpAddress    string `json:"pickUpAddress,omitempty"`
+	ThirdParty       string `json:"thirdparty,omitempty"`
+	SenderName       string `json:"senderName,omitempty"`
+	SenderAddress    string `json:"senderAddress,omitempty"`
+	SenderPhone      string `json:"senderPhone,omitempty"`
 	ItemDescription  string `json:"itemDescription,omitempty"`
 	ValueOfItem      string `json:"valueOfItem"`
 	Weight           int    `json:"weight"`

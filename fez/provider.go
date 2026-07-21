@@ -32,12 +32,11 @@ type Provider interface {
 
 // Config holds FEZ provider configuration.
 type Config struct {
-	UserID        string
-	Password      string
-	BaseURL       string
-	WebhookSecret string
-	HTTPClient    *http.Client
-	Logger        *slog.Logger
+	UserID     string
+	Password   string
+	BaseURL    string
+	HTTPClient *http.Client
+	Logger     *slog.Logger
 }
 
 type cachedRate struct {
@@ -46,18 +45,16 @@ type cachedRate struct {
 }
 
 type provider struct {
-	client        *Client
-	webhookSecret string
-	log           *slog.Logger
-	rateCache     sync.Map
+	client    *Client
+	log       *slog.Logger
+	rateCache sync.Map
 }
 
 // New creates a FEZ provider backed by the FEZ Delivery API.
 func New(cfg Config) Provider {
 	return &provider{
-		client:        newClient(cfg.UserID, cfg.Password, cfg.BaseURL, cfg.HTTPClient, cfg.Logger),
-		webhookSecret: cfg.WebhookSecret,
-		log:           cfg.Logger,
+		client: newClient(cfg.UserID, cfg.Password, cfg.BaseURL, cfg.HTTPClient, cfg.Logger),
+		log:    cfg.Logger,
 	}
 }
 
@@ -176,11 +173,17 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*s
 		RecipientState:   req.RecipientState,
 		PickUpState:      req.PickUpState,
 		PickUpAddress:    req.PickUpAddress,
+		SenderName:       req.SenderName,
+		SenderAddress:    req.SenderAddress,
+		SenderPhone:      req.SenderPhone,
 		ItemDescription:  req.ItemDescription,
 		ValueOfItem:      req.ValueOfItem,
 		Weight:           req.Weight,
 		UniqueID:         req.UniqueID,
 		BatchID:          req.BatchID,
+	}
+	if req.ThirdParty {
+		item.ThirdParty = "true"
 	}
 
 	body, err := json.Marshal([]CreateOrderItem{item})
