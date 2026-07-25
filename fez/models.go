@@ -13,13 +13,13 @@ type RateInput struct {
 // CreateOrderInput is the typed input for creating a FEZ shipment.
 type CreateOrderInput struct {
 	RecipientName, RecipientPhone, RecipientEmail string
-	RecipientAddress, RecipientState                string
-	PickUpState, PickUpAddress                      string
-	SenderName, SenderPhone, SenderAddress           string
-	ThirdParty                                      bool
-	ItemDescription, ValueOfItem                    string
-	Weight                                          int
-	UniqueID, BatchID                               string
+	RecipientAddress, RecipientState              string
+	PickUpState, PickUpAddress                    string
+	SenderName, SenderPhone, SenderAddress        string
+	ThirdParty                                    bool
+	ItemDescription, ValueOfItem                  string
+	Weight                                        int
+	UniqueID, BatchID                             string
 }
 
 // Auth

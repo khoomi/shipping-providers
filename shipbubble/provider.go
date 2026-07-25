@@ -41,13 +41,13 @@ type Provider interface {
 }
 
 type RatesInput struct {
-	Sender, Recipient AddressInfo
-	WeightKG          int
-	ItemDescription   string
-	ValueNaira        float64
-	Quantity          int
+	Sender, Recipient           AddressInfo
+	WeightKG                    int
+	ItemDescription             string
+	ValueNaira                  float64
+	Quantity                    int
 	LengthCM, WidthCM, HeightCM float64
-	ServiceCode       string // optional
+	ServiceCode                 string // optional
 }
 
 type AddressInfo struct {
@@ -238,12 +238,7 @@ func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shipproviders
 }
 
 func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*shipproviders.ShipmentResult, error) {
-	sbReq := CreateShipmentRequest{
-		RequestToken: req.RequestToken,
-		ServiceCode:  req.ServiceCode,
-		CourierID:    req.CourierID,
-	}
-
+	sbReq := CreateShipmentRequest(req)
 	body, err := p.http.Post(ctx, "/shipping/labels", sbReq, shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return nil, fmt.Errorf("create shipment failed: %w", err)
