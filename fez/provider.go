@@ -26,7 +26,7 @@ type Provider interface {
 	GetRates(ctx context.Context, req RateInput) (*shipproviders.MultiRateResult, error)
 	CreateShipment(ctx context.Context, req CreateOrderInput) (*shipproviders.ShipmentResult, error)
 	GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error)
-	ValidateWebhookSecret(headerValue string) bool
+	ValidateWebhookSignature(orderNumber, status, timestamp, signature string) bool
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
 }
 
