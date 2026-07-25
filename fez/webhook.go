@@ -8,7 +8,10 @@ func (p *provider) ValidateWebhookSecret(headerValue string) bool {
 	if headerValue == "" {
 		return false
 	}
-	secret := p.client.SecretKey()
+	secret := ""
+	if p.secretKey != nil {
+		secret = *p.secretKey
+	}
 	return secret != "" && headerValue == secret
 }
 

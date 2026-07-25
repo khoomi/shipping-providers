@@ -45,17 +45,137 @@ type cachedRate struct {
 }
 
 type provider struct {
-	client    *Client
+	http      *shipproviders.HTTPClient
+	userID    string
+	password  string
+	secretKey *string
 	log       *slog.Logger
+	mu        sync.Mutex
+	token     string
+	tokenExp  time.Time
 	rateCache sync.Map
 }
 
 // New creates a FEZ provider backed by the FEZ Delivery API.
 func New(cfg Config) Provider {
-	return &provider{
-		client: newClient(cfg.UserID, cfg.Password, cfg.BaseURL, cfg.HTTPClient, cfg.Logger),
-		log:    cfg.Logger,
+	httpClient := cfg.HTTPClient
+	if httpClient == nil {
+		httpClient = http.DefaultClient
 	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	baseURL := cfg.BaseURL
+	if baseURL == "" {
+		baseURL = defaultBaseURL
+	}
+	return &provider{
+		http: shipproviders.NewHTTPClient(shipproviders.ClientConfig{
+			Name:       shipproviders.NameFEZ,
+			BaseURL:    baseURL,
+			HTTPClient: httpClient,
+			Logger:     logger,
+		}),
+		userID:   cfg.UserID,
+		password: cfg.Password,
+		log:      logger,
+	}
+}
+
+func (p *provider) authenticate(ctx context.Context) error {
+	body, err := json.Marshal(AuthRequest{
+		UserID:   p.userID,
+		Password: p.password,
+	})
+	if err != nil {
+		return fmt.Errorf("fez: marshal auth request: %w", err)
+	}
+
+	respBody, status, err := p.http.Execute(ctx, http.MethodPost, "/user/authenticate", body)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("fez: auth returned status %d: %s", status, string(respBody))
+	}
+
+	var authResp AuthResponse
+	if err := json.Unmarshal(respBody, &authResp); err != nil {
+		return fmt.Errorf("fez: decode auth response: %w", err)
+	}
+
+	p.token = authResp.AuthDetails.AuthToken
+	if p.secretKey == nil {
+		p.secretKey = &authResp.OrgDetails.SecretKey
+	}
+
+	if p.log != nil {
+		p.log.Info("fez: authenticated",
+			"token_len", len(p.token),
+			"secret_key_len", len(*p.secretKey),
+			"expires", authResp.AuthDetails.ExpireToken,
+		)
+	}
+
+	if exp, err := time.Parse("2006-01-02 15:04:05", authResp.AuthDetails.ExpireToken); err == nil {
+		p.tokenExp = exp.Add(-1 * time.Minute)
+	} else {
+		p.tokenExp = time.Now().Add(50 * time.Minute)
+	}
+
+	return nil
+}
+
+func (p *provider) ensureToken(ctx context.Context) error {
+	if p.token != "" && time.Now().Before(p.tokenExp) {
+		return nil
+	}
+	return p.authenticate(ctx)
+}
+
+func (p *provider) requestOpts() []shipproviders.RequestOption {
+	opts := []shipproviders.RequestOption{shipproviders.WithBearer(p.token)}
+	if p.secretKey != nil {
+		opts = append(opts, shipproviders.WithHeader("secret-key", *p.secretKey))
+	}
+	return opts
+}
+
+func (p *provider) doRequest(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+	p.mu.Lock()
+	if err := p.ensureToken(ctx); err != nil {
+		p.mu.Unlock()
+		return nil, err
+	}
+	opts := p.requestOpts()
+	p.mu.Unlock()
+
+	respBody, statusCode, err := p.http.Execute(ctx, method, path, body, opts...)
+	if err != nil {
+		return nil, err
+	}
+
+	if statusCode == http.StatusUnauthorized {
+		p.mu.Lock()
+		if err := p.authenticate(ctx); err != nil {
+			p.mu.Unlock()
+			return nil, fmt.Errorf("fez: re-auth after 401: %w", err)
+		}
+		opts = p.requestOpts()
+		p.mu.Unlock()
+
+		respBody, statusCode, err = p.http.Execute(ctx, method, path, body, opts...)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if statusCode < 200 || statusCode >= 300 {
+		return nil, fmt.Errorf("fez: %s %s returned status %d: %s", method, path, statusCode, string(respBody))
+	}
+
+	return respBody, nil
 }
 
 func (p *provider) Name() shipproviders.Name {
@@ -85,7 +205,7 @@ func (p *provider) GetRate(ctx context.Context, req RateInput) (*shipproviders.R
 		return nil, fmt.Errorf("fez: marshal cost request: %w", err)
 	}
 
-	costBody, err := p.client.Post(ctx, "/order/cost", costReq)
+	costBody, err := p.doRequest(ctx, http.MethodPost, "/order/cost", costReq)
 	if err != nil {
 		return nil, fmt.Errorf("fez: get cost: %w", err)
 	}
@@ -107,7 +227,7 @@ func (p *provider) GetRate(ctx context.Context, req RateInput) (*shipproviders.R
 	}
 
 	minDays, maxDays := 3, 7
-	etaBody, err := p.client.Post(ctx, "/delivery-time-estimate", etaReq)
+	etaBody, err := p.doRequest(ctx, http.MethodPost, "/delivery-time-estimate", etaReq)
 	if err != nil {
 		if p.log != nil {
 			p.log.Warn("fez: eta request failed, using defaults", "error", err)
@@ -191,7 +311,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*s
 		return nil, fmt.Errorf("fez: marshal create order: %w", err)
 	}
 
-	respBody, err := p.client.Post(ctx, "/order", body)
+	respBody, err := p.doRequest(ctx, http.MethodPost, "/order", body)
 	if err != nil {
 		return nil, fmt.Errorf("fez: create order: %w", err)
 	}
@@ -219,7 +339,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateOrderInput) (*s
 
 // TrackShipment retrieves tracking information for a FEZ order.
 func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipproviders.TrackingResult, error) {
-	respBody, err := p.client.Get(ctx, "/order/track/"+orderID)
+	respBody, err := p.doRequest(ctx, http.MethodGet, "/order/track/"+orderID, nil)
 	if err != nil {
 		return nil, fmt.Errorf("fez: track order: %w", err)
 	}
@@ -251,7 +371,7 @@ func (p *provider) CancelShipment(ctx context.Context, orderID string) error {
 		return fmt.Errorf("fez: marshal delete request: %w", err)
 	}
 
-	_, err = p.client.Delete(ctx, "/order", body)
+	_, err = p.doRequest(ctx, http.MethodDelete, "/order", body)
 	if err != nil {
 		return fmt.Errorf("fez: cancel order: %w", err)
 	}
