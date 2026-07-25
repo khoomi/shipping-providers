@@ -411,8 +411,13 @@ func newMockShipbubbleServer(t *testing.T, mocks mockResponses) *httptest.Server
 
 func newTestProvider(baseURL string) *provider {
 	return &provider{
-		client: newAPIClient("test-key", http.DefaultClient, baseURL),
-		logger: slog.Default(),
+		http: shipproviders.NewHTTPClient(shipproviders.ClientConfig{
+			Name:       shipproviders.NameShipbubble,
+			BaseURL:    baseURL,
+			HTTPClient: http.DefaultClient,
+		}),
+		apiKey:    "test-key",
+		logger:    slog.Default(),
 		addrCache: make(map[string]addrCacheEntry),
 	}
 }

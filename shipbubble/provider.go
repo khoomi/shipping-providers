@@ -18,9 +18,13 @@ import (
 )
 
 const (
+	defaultBaseURL   = "https://api.shipbubble.com/v1"
 	addrCacheTTL     = 24 * time.Hour
 	addrCacheMaxSize = 10000
 )
+
+// ShipbubbleAPIError is a parsed Shipbubble API error response.
+type ShipbubbleAPIError = shipproviders.APIError
 
 // Provider is the typed Shipbubble provider contract.
 type Provider interface {
@@ -63,7 +67,8 @@ type Config struct {
 }
 
 type provider struct {
-	client        *apiClient
+	http          *shipproviders.HTTPClient
+	apiKey        string
 	webhookSecret string
 	logger        *slog.Logger
 
@@ -92,8 +97,20 @@ func New(cfg Config) Provider {
 		logger = slog.Default()
 	}
 
+	baseURL := cfg.BaseURL
+	if baseURL == "" {
+		baseURL = defaultBaseURL
+	}
+
 	return &provider{
-		client:        newAPIClient(cfg.APIKey, httpClient, cfg.BaseURL),
+		http: shipproviders.NewHTTPClient(shipproviders.ClientConfig{
+			Name:        shipproviders.NameShipbubble,
+			BaseURL:     baseURL,
+			HTTPClient:  httpClient,
+			Logger:      logger,
+			ErrorParser: parseAPIError,
+		}),
+		apiKey:        cfg.APIKey,
 		webhookSecret: cfg.WebhookSecret,
 		logger:        logger,
 		addrCache:     make(map[string]addrCacheEntry),
@@ -184,7 +201,7 @@ func (p *provider) GetRates(ctx context.Context, req RatesInput) (*shipproviders
 		endpoint = "/shipping/fetch_rates/" + url.PathEscape(req.ServiceCode)
 	}
 
-	body, err := p.client.Post(ctx, endpoint, ratesReq)
+	body, err := p.http.Post(ctx, endpoint, ratesReq, shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return nil, fmt.Errorf("fetch rates failed: %w", err)
 	}
@@ -227,7 +244,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*s
 		CourierID:    req.CourierID,
 	}
 
-	body, err := p.client.Post(ctx, "/shipping/labels", sbReq)
+	body, err := p.http.Post(ctx, "/shipping/labels", sbReq, shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return nil, fmt.Errorf("create shipment failed: %w", err)
 	}
@@ -250,7 +267,7 @@ func (p *provider) CreateShipment(ctx context.Context, req CreateLabelInput) (*s
 }
 
 func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipproviders.TrackingResult, error) {
-	body, err := p.client.Get(ctx, "/shipping/labels/list/"+url.PathEscape(orderID))
+	body, err := p.http.Get(ctx, "/shipping/labels/list/"+url.PathEscape(orderID), shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return nil, fmt.Errorf("get shipment failed: %w", err)
 	}
@@ -287,7 +304,7 @@ func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipprov
 }
 
 func (p *provider) CancelShipment(ctx context.Context, orderID string) error {
-	body, err := p.client.Post(ctx, "/shipping/labels/cancel/"+url.PathEscape(orderID), nil)
+	body, err := p.http.Post(ctx, "/shipping/labels/cancel/"+url.PathEscape(orderID), nil, shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return fmt.Errorf("cancel shipment failed: %w", err)
 	}
@@ -303,7 +320,7 @@ func (p *provider) CancelShipment(ctx context.Context, orderID string) error {
 }
 
 func (p *provider) GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error) {
-	body, err := p.client.Get(ctx, "/shipping/couriers")
+	body, err := p.http.Get(ctx, "/shipping/couriers", shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return nil, fmt.Errorf("get couriers failed: %w", err)
 	}
@@ -331,7 +348,7 @@ var preferredCategories = []string{"fashion", "light weight"}
 
 func (p *provider) getCategoryID(ctx context.Context) (int, error) {
 	p.catOnce.Do(func() {
-		body, err := p.client.Get(ctx, "/shipping/labels/categories")
+		body, err := p.http.Get(ctx, "/shipping/labels/categories", shipproviders.WithBearer(p.apiKey))
 		if err != nil {
 			p.catErr = fmt.Errorf("fetch categories failed: %w", err)
 			return
@@ -385,7 +402,7 @@ func (p *provider) validateAddress(ctx context.Context, addr AddressInfo) (int, 
 		Address: addr.Address,
 	}
 
-	body, err := p.client.Post(ctx, "/shipping/address/validate", reqBody)
+	body, err := p.http.Post(ctx, "/shipping/address/validate", reqBody, shipproviders.WithBearer(p.apiKey))
 	if err != nil {
 		return 0, fmt.Errorf("address validation failed: %w", err)
 	}
@@ -472,6 +489,24 @@ func estimateDeliveryDays(eta string) (int, int) {
 	}
 
 	return minDays, days
+}
+
+func parseAPIError(statusCode int, body []byte) error {
+	var apiErr struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &apiErr) == nil && apiErr.Message != "" {
+		return &shipproviders.APIError{
+			Provider:   shipproviders.NameShipbubble,
+			StatusCode: statusCode,
+			Message:    apiErr.Message,
+		}
+	}
+	errBody := string(body)
+	if len(errBody) > 500 {
+		errBody = errBody[:500] + "...(truncated)"
+	}
+	return fmt.Errorf("shipbubble API error: status %d, body: %s", statusCode, errBody)
 }
 
 var _ shipproviders.Provider = (*provider)(nil)
