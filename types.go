@@ -1,5 +1,7 @@
 package shipproviders
 
+import "strings"
+
 type Name string
 
 const (
@@ -11,16 +13,37 @@ const (
 type Status string
 
 const (
-	StatusDispatched Status = "Dispatched"
-	StatusInTransit  Status = "In Transit"
-	StatusDelivered  Status = "Delivered"
-	StatusCancelled  Status = "Cancelled"
-	StatusReturned   Status = "Returned"
+	StatusInTransit  Status = "in_transit"
+	StatusDelivered  Status = "delivered"
+	StatusCancelled  Status = "cancelled"
+	StatusReturned   Status = "returned"
 	StatusFailed     Status = "failed"
 	StatusPickedUp   Status = "picked_up"
 	StatusCompleted  Status = "completed"
 	StatusLabelReady Status = "label_created"
 )
+
+// ParseStatus normalizes a provider-specific status string to a canonical Status.
+func ParseStatus(raw string) Status {
+	switch strings.ToLower(raw) {
+	case "dispatched", "in_transit", "in transit", "picked_up":
+		return StatusInTransit
+	case "delivered":
+		return StatusDelivered
+	case "cancelled":
+		return StatusCancelled
+	case "returned":
+		return StatusReturned
+	case "failed":
+		return StatusFailed
+	case "completed":
+		return StatusCompleted
+	case "label_created":
+		return StatusLabelReady
+	default:
+		return Status(raw)
+	}
+}
 
 // ServiceType is how a courier collects or delivers a shipment.
 type ServiceType string
@@ -92,13 +115,13 @@ type ShipmentResult struct {
 }
 
 type TrackingResult struct {
-	Status      string
+	Status      Status
 	TrackingURL string
 	History     []TrackingEvent
 }
 
 type TrackingEvent struct {
-	Status      string
+	Status      Status
 	Description string
 	Timestamp   string
 }

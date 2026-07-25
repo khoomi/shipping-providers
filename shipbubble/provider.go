@@ -280,19 +280,19 @@ func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipprov
 	var history []shipproviders.TrackingEvent
 	for _, e := range s.PackageStatus {
 		history = append(history, shipproviders.TrackingEvent{
-			Status:    e.Status,
+			Status:    shipproviders.ParseStatus(e.Status),
 			Timestamp: e.Datetime,
 		})
 	}
 	for _, e := range s.Events {
 		history = append(history, shipproviders.TrackingEvent{
-			Status:      e.Message,
+			Status:      shipproviders.ParseStatus(e.Message),
 			Description: e.Location,
 			Timestamp:   e.Captured,
 		})
 	}
 	return &shipproviders.TrackingResult{
-		Status:      s.Status,
+		Status:      shipproviders.ParseStatus(s.Status),
 		TrackingURL: s.TrackingURL,
 		History:     history,
 	}, nil

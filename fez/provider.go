@@ -349,18 +349,18 @@ func (p *provider) TrackShipment(ctx context.Context, orderID string) (*shipprov
 		return nil, fmt.Errorf("fez: decode track response: %w", err)
 	}
 
-	events := make([]shipproviders.TrackingEvent, len(trackResp.History))
+	trackingEvents := make([]shipproviders.TrackingEvent, len(trackResp.History))
 	for i, h := range trackResp.History {
-		events[i] = shipproviders.TrackingEvent{
-			Status:      h.OrderStatus,
+		trackingEvents[i] = shipproviders.TrackingEvent{
+			Status:      shipproviders.ParseStatus(h.OrderStatus),
 			Description: h.StatusDescription,
 			Timestamp:   h.StatusCreationDate,
 		}
 	}
 
 	return &shipproviders.TrackingResult{
-		Status:  trackResp.Order.OrderStatus,
-		History: events,
+		Status:  shipproviders.ParseStatus(trackResp.Order.OrderStatus),
+		History: trackingEvents,
 	}, nil
 }
 
