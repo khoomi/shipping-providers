@@ -385,7 +385,7 @@ func (p *provider) GetCouriers(_ context.Context) ([]shipproviders.CourierInfo, 
 			Name:        "FEZ Delivery",
 			ServiceCode: "fez",
 			Domestic:    true,
-			Status:      "Operational",
+			Status:      shipproviders.Status("Operational"),
 		},
 	}, nil
 }

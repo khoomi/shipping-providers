@@ -332,7 +332,7 @@ func (p *provider) GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo
 			ServiceCode: c.ServiceCode,
 			Image:       c.PinImage,
 			Domestic:    c.Domestic,
-			Status:      c.Status,
+			Status:      shipproviders.Status(c.Status),
 		})
 	}
 

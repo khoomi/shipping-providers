@@ -7,6 +7,21 @@ const (
 	NameFEZ        Name = "fez"
 )
 
+// Status represents a carrier shipment status value.
+type Status string
+
+const (
+	StatusDispatched Status = "Dispatched"
+	StatusInTransit  Status = "In Transit"
+	StatusDelivered  Status = "Delivered"
+	StatusCancelled  Status = "Cancelled"
+	StatusReturned   Status = "Returned"
+	StatusFailed     Status = "failed"
+	StatusPickedUp   Status = "picked_up"
+	StatusCompleted  Status = "completed"
+	StatusLabelReady Status = "label_created"
+)
+
 // ServiceType is how a courier collects or delivers a shipment.
 type ServiceType string
 
@@ -93,7 +108,7 @@ type CourierInfo struct {
 	ServiceCode string
 	Image       string
 	Domestic    bool
-	Status      string // "Operational" or "Not-operational"
+	Status      Status // "Operational" or "Not-operational"
 }
 
 func roundNairaToKobo(naira float64) int64 {
