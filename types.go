@@ -26,7 +26,9 @@ const (
 // ParseStatus normalizes a provider-specific status string to a canonical Status.
 func ParseStatus(raw string) Status {
 	switch strings.ToLower(raw) {
-	case "dispatched", "in_transit", "in transit", "picked_up":
+	case "picked_up", "picked-up", "picked up":
+		return StatusPickedUp
+	case "dispatched", "in_transit", "in transit":
 		return StatusInTransit
 	case "delivered":
 		return StatusDelivered
