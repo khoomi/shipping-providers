@@ -1,6 +1,7 @@
 package shipbubble
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
@@ -16,7 +17,7 @@ func TestValidateWebhookSignature_Valid(t *testing.T) {
 	sig := hex.EncodeToString(mac.Sum(nil))
 
 	p := New(Config{APIKey: "test", WebhookSecret: secret}).(*provider)
-	if !p.ValidateWebhookSignature(body, sig) {
+	if p.ValidateWebhookSignature(context.Background(), body, sig) != nil {
 		t.Fatal("valid signature should verify")
 	}
 }
@@ -26,21 +27,21 @@ func TestValidateWebhookSignature_Invalid(t *testing.T) {
 	body := []byte(`{"event":"test"}`)
 
 	p := New(Config{APIKey: "test", WebhookSecret: secret}).(*provider)
-	if p.ValidateWebhookSignature(body, "invalid-signature") {
+	if p.ValidateWebhookSignature(context.Background(), body, "invalid-signature") == nil {
 		t.Fatal("invalid signature should not verify")
 	}
 }
 
 func TestValidateWebhookSignature_EmptySecret(t *testing.T) {
 	p := New(Config{APIKey: "test"}).(*provider)
-	if p.ValidateWebhookSignature([]byte(`{}`), "sig") {
+	if p.ValidateWebhookSignature(context.Background(), []byte(`{}`), "sig") == nil {
 		t.Fatal("empty secret should not verify")
 	}
 }
 
 func TestValidateWebhookSignature_EmptySignature(t *testing.T) {
 	p := New(Config{APIKey: "test", WebhookSecret: "secret"}).(*provider)
-	if p.ValidateWebhookSignature([]byte(`{}`), "") {
+	if p.ValidateWebhookSignature(context.Background(), []byte(`{}`), "") == nil {
 		t.Fatal("empty signature should not verify")
 	}
 }

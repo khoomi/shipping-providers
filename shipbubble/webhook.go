@@ -1,23 +1,28 @@
 package shipbubble
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
-func (p *provider) ValidateWebhookSignature(payload []byte, signature string) bool {
+func (p *provider) ValidateWebhookSignature(ctx context.Context, payload []byte, signature string) error {
 	if p.webhookSecret == "" || signature == "" {
-		return false
+		return errors.New("empty webhookSecret or signture")
 	}
 
 	mac := hmac.New(sha512.New, []byte(p.webhookSecret))
 	mac.Write(payload)
 	expected := hex.EncodeToString(mac.Sum(nil))
+	if hmac.Equal([]byte(expected), []byte(signature)) {
+		return nil
+	}
 
-	return hmac.Equal([]byte(expected), []byte(signature))
+	return fmt.Errorf("got %s expected %s", signature, expected)
 }
 
 func (p *provider) ParseWebhook(payload []byte) (*WebhookPayload, error) {

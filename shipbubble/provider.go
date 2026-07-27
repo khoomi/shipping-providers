@@ -36,7 +36,7 @@ type Provider interface {
 	GetRates(ctx context.Context, req RatesInput) (*shipproviders.MultiRateResult, error)
 	CreateShipment(ctx context.Context, req CreateLabelInput) (*shipproviders.ShipmentResult, error)
 	GetCouriers(ctx context.Context) ([]shipproviders.CourierInfo, error)
-	ValidateWebhookSignature(payload []byte, signature string) bool
+	ValidateWebhookSignature(ctx context.Context, payload []byte, signature string) error
 	ParseWebhook(payload []byte) (*WebhookPayload, error)
 }
 
@@ -473,15 +473,9 @@ func estimateDeliveryDays(eta string) (int, int) {
 		}
 	}
 
-	days := int(time.Until(t).Hours() / 24)
-	if days < 1 {
-		days = 1
-	}
+	days := max(int(time.Until(t).Hours()/24), 1)
 
-	minDays := days - 1
-	if minDays < 1 {
-		minDays = 1
-	}
+	minDays := max(days-1, 1)
 
 	return minDays, days
 }
