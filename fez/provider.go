@@ -106,8 +106,10 @@ func (p *provider) authenticate(ctx context.Context) error {
 	}
 
 	p.token = authResp.AuthDetails.AuthToken
-	if p.secretKey == nil {
-		p.secretKey = &authResp.OrgDetails.SecretKey
+	p.secretKey = &authResp.OrgDetails.SecretKey
+
+	if *p.secretKey == "" {
+		return fmt.Errorf("fez: auth response has empty secretKey")
 	}
 
 	if p.log != nil {
