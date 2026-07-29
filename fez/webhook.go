@@ -21,8 +21,20 @@ func (p *provider) ValidateWebhookSignature(ctx context.Context, orderNumber, st
 	}
 
 	mac := hmac.New(sha256.New, []byte(*p.secretKey))
-	mac.Write([]byte(orderNumber + status + timestamp))
+	payload := orderNumber + status + timestamp
+	mac.Write([]byte(payload))
 	expected := hex.EncodeToString(mac.Sum(nil))
+
+	if p.log != nil {
+		p.log.Debug("fez webhook signature check",
+			"order_number", orderNumber,
+			"status", status,
+			"timestamp", timestamp,
+			"payload_for_hmac", payload,
+			"expected", expected,
+			"got", signature,
+		)
+	}
 
 	if hmac.Equal([]byte(expected), []byte(signature)) {
 		return nil
