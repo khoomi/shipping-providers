@@ -100,6 +100,10 @@ func (p *provider) authenticate(ctx context.Context) error {
 		return fmt.Errorf("fez: auth returned status %d: %s", status, string(respBody))
 	}
 
+	if p.log != nil {
+		p.log.Debug("fez: auth response", "body", string(respBody))
+	}
+
 	var authResp AuthResponse
 	if err := json.Unmarshal(respBody, &authResp); err != nil {
 		return fmt.Errorf("fez: decode auth response: %w", err)

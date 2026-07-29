@@ -36,7 +36,7 @@ type AuthResponse struct {
 		ExpireToken string `json:"expireToken"`
 	} `json:"authDetails"`
 	OrgDetails struct {
-		SecretKey string `json:"secretKey"`
+		SecretKey string `json:"secret-key"`
 	} `json:"orgDetails"`
 }
 
